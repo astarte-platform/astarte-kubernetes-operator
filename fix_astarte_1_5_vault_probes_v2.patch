@@ -1,0 +1,184 @@
+diff --git a/internal/reconcile/astarte_generic_api.go b/internal/reconcile/astarte_generic_api.go
+--- a/internal/reconcile/astarte_generic_api.go
++++ b/internal/reconcile/astarte_generic_api.go
+@@ -163,7 +163,7 @@
+ 				ImagePullPolicy: getImagePullPolicy(cr, api.AstarteGenericClusteredResource),
+ 				Resources:       misc.GetResourcesForAstarteComponent(cr, api.Resources, component),
+ 				Env:             getAstarteGenericAPIEnvVars(deploymentName, cr, api, component),
+-				ReadinessProbe:  getAstarteComponentReadinessProbe(cr, component, api.AstarteGenericClusteredResource),
++				ReadinessProbe:  getAstarteComponentReadinessProbe(component, api.AstarteGenericClusteredResource),
+ 				LivenessProbe:   getAstarteComponentLivenessProbe(component, api.AstarteGenericClusteredResource),
+ 				StartupProbe:    getAstarteComponentStartupProbe(api.AstarteGenericClusteredResource),
+ 			},
+@@ -348,6 +348,10 @@
+ 				Value: cr.Spec.Components.AppengineAPI.RoomEventsExchangeName,
+ 			})
+ 	}
++
++	// Vault support (Astarte >= 1.5)
++	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.AppEngineAPI)
++
+ 	return ret
+ }
+ 
+@@ -382,6 +386,9 @@
+ 			})
+ 	}
+ 
++	// Vault support (Astarte >= 1.5)
++	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.Housekeeping)
++
+ 	return ret
+ }
+ 
+diff --git a/internal/reconcile/astarte_generic_backend.go b/internal/reconcile/astarte_generic_backend.go
+--- a/internal/reconcile/astarte_generic_backend.go
++++ b/internal/reconcile/astarte_generic_backend.go
+@@ -139,7 +139,7 @@
+ 				ImagePullPolicy: getImagePullPolicy(cr, backend),
+ 				Resources:       misc.GetResourcesForAstarteComponent(cr, backend.Resources, component),
+ 				Env:             getAstarteGenericBackendEnvVars(deploymentName, replicaIndex, replicas, cr, backend, component),
+-				ReadinessProbe:  getAstarteComponentReadinessProbe(cr, component, backend),
++				ReadinessProbe:  getAstarteComponentReadinessProbe(component, backend),
+ 				LivenessProbe:   getAstarteComponentLivenessProbe(component, backend),
+ 				StartupProbe:    getAstarteComponentStartupProbe(backend),
+ 			},
+diff --git a/internal/reconcile/probes.go b/internal/reconcile/probes.go
+--- a/internal/reconcile/probes.go
++++ b/internal/reconcile/probes.go
+@@ -43,16 +43,12 @@
+ }
+ 
+ // getAstarteBackendReadinessProbe returns the custom readiness probe if set, the default readiness probe otherwise
+-func getAstarteComponentReadinessProbe(cr *apiv2alpha1.Astarte, component apiv2alpha1.AstarteComponent, res apiv2alpha1.AstarteGenericClusteredResource) *v1.Probe {
++func getAstarteComponentReadinessProbe(component apiv2alpha1.AstarteComponent, res apiv2alpha1.AstarteGenericClusteredResource) *v1.Probe {
+ 	if res.ReadinessProbe != nil {
+ 		return res.ReadinessProbe
+ 	}
+ 
+-	probe := getAstarteDefaultProbe(component)
+-	if version.CheckConstraintAgainstAstarteVersion(astarte15Constraint, cr.Spec.Version) == nil {
+-		probe.HTTPGet.Path = astarteHealthzPath
+-	}
+-	return probe
++	return getAstarteDefaultProbe(component)
+ }
+ 
+ // getAstarteBackendLivenessProbe returns the custom liveness probe if set, the default liveness probe otherwise
+@@ -158,7 +154,11 @@
+ // getVerneMQLivenessProbe returns the liveness probe for VerneMQ
+ func getVerneMQLivenessProbe(cr *apiv2alpha1.Astarte) *v1.Probe {
+ 	if cr.Spec.VerneMQ.LivenessProbe != nil {
+ 		return cr.Spec.VerneMQ.LivenessProbe
+ 	}
+-	return getVerneMQDefaultProbe()
++	probe := getVerneMQDefaultProbe()
++	if version.CheckConstraintAgainstAstarteVersion(astarte15Constraint, cr.Spec.Version) == nil {
++		probe.HTTPGet.Path = astarteHealthzPath
++	}
++	return probe
+ }
+diff --git a/internal/reconcile/probes_test.go b/internal/reconcile/probes_test.go
+--- a/internal/reconcile/probes_test.go
++++ b/internal/reconcile/probes_test.go
+@@ -76,37 +76,19 @@
+ 	Describe("Test getAstarteComponentReadinessProbe", func() {
+ 		Context("with default probe", func() {
+ 			It("returns the default readiness probe", func() {
+-				readiness := getAstarteComponentReadinessProbe(cr, apiv2alpha1.AppEngineAPI, emptyRes)
++				readiness := getAstarteComponentReadinessProbe(apiv2alpha1.AppEngineAPI, emptyRes)
+ 				Expect(readiness).ToNot(BeNil())
+ 				Expect(readiness.HTTPGet).ToNot(BeNil())
+ 				Expect(readiness.HTTPGet.Path).To(Equal("/health"))
+ 				Expect(readiness.HTTPGet.Port.String()).To(Equal("http"))
+ 				Expect(readiness.FailureThreshold).To(Equal(int32(5)))
+ 			})
+ 		})
+ 
+-		Context("with default probe for Astarte 1.5.0", func() {
+-			It("returns /healthz for readiness and keeps /health for liveness", func() {
+-				cr.Spec.Version = Astarte15Version
+-				readiness := getAstarteComponentReadinessProbe(cr, apiv2alpha1.AppEngineAPI, emptyRes)
+-				Expect(readiness).ToNot(BeNil())
+-				Expect(readiness.HTTPGet).ToNot(BeNil())
+-				Expect(readiness.HTTPGet.Path).To(Equal(astarteHealthzPath))
+-				Expect(readiness.FailureThreshold).To(Equal(int32(5)))
+-
+-				hkReadiness := getAstarteComponentReadinessProbe(cr, apiv2alpha1.Housekeeping, emptyRes)
+-				Expect(hkReadiness.HTTPGet.Path).To(Equal(astarteHealthzPath))
+-				Expect(hkReadiness.FailureThreshold).To(Equal(int32(15)))
+-
+-				liveness := getAstarteComponentLivenessProbe(apiv2alpha1.AppEngineAPI, emptyRes)
+-				Expect(liveness.HTTPGet.Path).To(Equal(astarteHealthPath))
+-			})
+-		})
+-
+ 		Context("with custom probes", func() {
+ 			It("returns the custom readiness probe", func() {
+ 				res := apiv2alpha1.AstarteGenericClusteredResource{ReadinessProbe: customProbe}
+-				readinessAPI := getAstarteComponentReadinessProbe(cr, apiv2alpha1.AppEngineAPI, res)
++				readinessAPI := getAstarteComponentReadinessProbe(apiv2alpha1.AppEngineAPI, res)
+ 				Expect(readinessAPI).ToNot(BeNil())
+ 				Expect(readinessAPI.HTTPGet).ToNot(BeNil())
+ 				Expect(readinessAPI.HTTPGet.Path).To(Equal("/custom"))
+@@ -479,6 +461,17 @@
+ 				})
+ 			})
+ 
++			Context("with default probe for Astarte 1.5.0", func() {
++				It("returns the /healthz liveness probe", func() {
++					cr.Spec.Version = Astarte15Version
++					liveness := getVerneMQLivenessProbe(cr)
++					Expect(liveness).ToNot(BeNil())
++					Expect(liveness.HTTPGet).ToNot(BeNil())
++					Expect(liveness.HTTPGet.Path).To(Equal(astarteHealthzPath))
++					Expect(liveness.HTTPGet.Port.IntVal).To(Equal(int32(8888)))
++				})
++			})
++
+ 			Context("with custom probes", func() {
+ 				It("returns the custom liveness probe", func() {
+ 					cr.Spec.VerneMQ.LivenessProbe = customProbe
+diff --git a/internal/reconcile/utils_test.go b/internal/reconcile/utils_test.go
+--- a/internal/reconcile/utils_test.go
++++ b/internal/reconcile/utils_test.go
+@@ -75,7 +75,7 @@
+ 	})
+ 
+ 	Describe("Test getAstarteCommonEnvVars", func() {
+-		It("should scope Vault env vars to Pairing (>= 1.4) and DUP (>= 1.5), never common env vars", func() {
++		It("should scope Vault env vars to Pairing (>= 1.4) and DUP/Housekeeping/AppEngine (>= 1.5), never common env vars", func() {
+ 			vaultHostEnv := v1.EnvVar{
+ 				Name:  "ASTARTE_VAULT_HOST",
+ 				Value: cr.Spec.Vault.Connection.Host,
+@@ -99,7 +99,8 @@
+ 			Expect(getAstarteCommonEnvVars("example-pairing", cr, apiv2alpha1.Pairing)).ToNot(ContainElement(vaultHostEnv))
+ 			Expect(getAstartePairingEnvVars(cr)).To(ContainElement(vaultHostEnv))
+ 			Expect(getAstarteDataUpdaterPlantBackendEnvVars(0, 1, cr)).To(ContainElement(vaultHostEnv))
+-			Expect(getAstarteHousekeepingEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
++			Expect(getAstarteHousekeepingEnvVars(cr)).To(ContainElement(vaultHostEnv))
++			Expect(getAstarteAppEngineAPIEnvVars(cr)).To(ContainElement(vaultHostEnv))
+ 			Expect(getAstarteRealmManagementEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+ 			Expect(getTriggerEngineBackendEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+ 		})
+diff --git a/internal/reconcile/vault.go b/internal/reconcile/vault.go
+--- a/internal/reconcile/vault.go
++++ b/internal/reconcile/vault.go
+@@ -31,7 +31,7 @@
+ // appendAstarteVaultEnvVarsForComponent injects Vault environment variables only for
+ // components and Astarte versions that use Vault:
+ // - Pairing: Astarte >= 1.4.0
+-// - DataUpdaterPlant: Astarte >= 1.5.0
++// - DataUpdaterPlant, Housekeeping, AppEngineAPI: Astarte >= 1.5.0
+ func appendAstarteVaultEnvVarsForComponent(ret []v1.EnvVar, cr *apiv2alpha1.Astarte, component apiv2alpha1.AstarteComponent) []v1.EnvVar {
+ 	astarteVersionCheck, err := version.NewChecker(cr.Spec.Version)
+ 	if err != nil {
+@@ -44,7 +44,7 @@
+ 		if astarteVersionCheck.Supports(version.Vault) {
+ 			return appendAstarteVaultEnvVars(ret, cr)
+ 		}
+-	case apiv2alpha1.DataUpdaterPlant:
++	case apiv2alpha1.DataUpdaterPlant, apiv2alpha1.Housekeeping, apiv2alpha1.AppEngineAPI:
+ 		if version.CheckConstraintAgainstAstarteVersion(astarte15Constraint, cr.Spec.Version) == nil {
+ 			return appendAstarteVaultEnvVars(ret, cr)
+ 		}

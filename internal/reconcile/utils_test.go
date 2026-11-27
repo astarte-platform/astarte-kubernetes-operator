@@ -75,7 +75,35 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 	})
 
 	Describe("Test getAstarteCommonEnvVars", func() {
-		// The function just returns a predefined env var slice; no complex logic to test.
+		It("should scope Vault env vars to Pairing (>= 1.4) and DUP/Housekeeping/AppEngine (>= 1.5), never common env vars", func() {
+			vaultHostEnv := v1.EnvVar{
+				Name:  "ASTARTE_VAULT_HOST",
+				Value: cr.Spec.Vault.Connection.Host,
+			}
+
+			cr.Spec.Version = AstarteVersion
+			Expect(getAstarteCommonEnvVars("example-pairing", cr, apiv2alpha1.Pairing)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstartePairingEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstarteDataUpdaterPlantBackendEnvVars(0, 1, cr)).ToNot(ContainElement(vaultHostEnv))
+
+			cr.Spec.Version = Astarte14Version
+			Expect(getAstarteCommonEnvVars("example-pairing", cr, apiv2alpha1.Pairing)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstartePairingEnvVars(cr)).To(ContainElement(vaultHostEnv))
+			Expect(getAstarteDataUpdaterPlantBackendEnvVars(0, 1, cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstarteHousekeepingEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstarteRealmManagementEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstarteAppEngineAPIEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getTriggerEngineBackendEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+
+			cr.Spec.Version = Astarte15Version
+			Expect(getAstarteCommonEnvVars("example-pairing", cr, apiv2alpha1.Pairing)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getAstartePairingEnvVars(cr)).To(ContainElement(vaultHostEnv))
+			Expect(getAstarteDataUpdaterPlantBackendEnvVars(0, 1, cr)).To(ContainElement(vaultHostEnv))
+			Expect(getAstarteHousekeepingEnvVars(cr)).To(ContainElement(vaultHostEnv))
+			Expect(getAstarteAppEngineAPIEnvVars(cr)).To(ContainElement(vaultHostEnv))
+			Expect(getAstarteRealmManagementEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+			Expect(getTriggerEngineBackendEnvVars(cr)).ToNot(ContainElement(vaultHostEnv))
+		})
 	})
 
 	Describe("Test appendCassandraConnectionEnvVars", func() {
@@ -473,7 +501,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 		It("should construct image URL with distribution channel", func() {
 			cr.Spec.DistributionChannel = "astarte.example.com/registry"
 			imageName := "astarte-housekeeping"
-			tag := "1.3.0"
+			tag := AstarteVersion
 
 			result := getAstarteImageFromChannel(imageName, tag, cr)
 			expected := "astarte.example.com/registry/astarte-housekeeping:1.3.0"
@@ -593,20 +621,66 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 	})
 
 	Describe("Test getFDOEnvironmentVariables", func() {
-		It("should return FDO env vars including ASTARTE_BASE_URL_HOST and ASTARTE_BASE_URL_DOMAIN when FDO is enabled", func() {
-			cr.Spec.Features.FDO = &apiv2alpha1.AstarteFDOSpec{
+		const testFDOHost = "fdo.example.com"
+
+		It("should return FDO env vars when FDO is enabled on Astarte >= 1.4.0", func() {
+			cr.Spec.Version = Astarte14Version
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
 				Enable: true,
-				RendezvousServer: apiv2alpha1.HostAndPort{
-					Host: "fdo.example.com",
-					Port: pointy.Int32(8041),
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: testFDOHost,
+							Port: pointy.Int32(8041),
+						},
+					},
 				},
 			}
 			cr.Spec.API.Host = CustomAPIHost
 
-			envVars := appendAstarteFDOEnvVars(nil, cr)
-			Expect(envVars).To(ContainElement(v1.EnvVar{Name: "ASTARTE_BASE_URL_HOST", Value: CustomAPIHost}))
-			Expect(envVars).To(ContainElement(v1.EnvVar{Name: "ASTARTE_BASE_URL_DOMAIN", Value: CustomAPIHost}))
-			Expect(envVars).To(ContainElement(v1.EnvVar{Name: "PAIRING_ENABLE_FDO", Value: "true"}))
+			pairingVars := appendAstarteFDOEnvVars(nil, cr)
+			Expect(pairingVars).To(ContainElement(v1.EnvVar{Name: "ASTARTE_BASE_URL_HOST", Value: CustomAPIHost}))
+			Expect(pairingVars).To(ContainElement(v1.EnvVar{Name: "PAIRING_ENABLE_FDO", Value: "true"}))
+			Expect(pairingVars).To(ContainElement(v1.EnvVar{Name: "PAIRING_FDO_RENDEZVOUS_HOST", Value: testFDOHost}))
+			Expect(pairingVars).To(ContainElement(v1.EnvVar{Name: "PAIRING_FDO_RENDEZVOUS_PORT", Value: "8041"}))
+
+			dupVars := getAstarteDataUpdaterPlantBackendEnvVars(0, 1, cr)
+			Expect(dupVars).ToNot(ContainElement(v1.EnvVar{Name: "DATA_UPDATER_PLANT_ENABLE_FDO", Value: "true"}))
+		})
+
+		It("should return FDO env vars when Enable is true on Astarte < 1.4.0", func() {
+			cr.Spec.Version = AstarteVersion
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				Enable: true,
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: testFDOHost,
+							Port: pointy.Int32(8041),
+						},
+					},
+				},
+			}
+
+			Expect(appendAstarteFDOEnvVars(nil, cr)).To(ContainElement(v1.EnvVar{Name: "PAIRING_ENABLE_FDO", Value: "true"}))
+		})
+
+		It("should return false FDO env vars when Enable is false on Astarte < 1.4.0", func() {
+			cr.Spec.Version = AstarteVersion
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				Enable: false,
+			}
+
+			Expect(appendAstarteFDOEnvVars(nil, cr)).To(ContainElement(v1.EnvVar{Name: "PAIRING_ENABLE_FDO", Value: "false"}))
+		})
+
+		It("should force FDO enabled on Astarte >= 1.4.0 even if Enable is false", func() {
+			cr.Spec.Version = Astarte14Version
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				Enable: false,
+			}
+
+			Expect(appendAstarteFDOEnvVars(nil, cr)).To(ContainElement(v1.EnvVar{Name: "PAIRING_ENABLE_FDO", Value: "true"}))
 		})
 	})
 

@@ -111,6 +111,11 @@ var _ = BeforeSuite(func() {
 })
 
 var _ = AfterSuite(func() {
+	By("cleaning up any remaining Astarte CRs before undeploying controller")
+	cleanupCmd := exec.Command("kubectl", "delete", "astartes.api.astarte-platform.org",
+		"--all", "-n", astarteNamespace, "--ignore-not-found=true", "--timeout=2m")
+	_, _ = Run(cleanupCmd)
+
 	By("undeploying the controller-manager")
 	cmd := exec.Command("make", "undeploy")
 	_, _ = Run(cmd)

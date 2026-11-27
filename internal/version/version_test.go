@@ -27,9 +27,11 @@ func TestCanManageVersion(t *testing.T) {
 		version string
 		allowed bool
 	}{
+		{"1.3", true},
 		{"1.3.0", true},
 		{"1.4.0", true},
 		{"1.4.2", true},
+		{"1.5", true},
 		{"1.5.0", true},
 		{"1.5.1", true},
 		{"1.5.0-rc.0", true},

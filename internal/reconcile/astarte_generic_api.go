@@ -36,7 +36,6 @@ import (
 
 	apiv2alpha1 "github.com/astarte-platform/astarte-kubernetes-operator/api/api/v2alpha1"
 	"github.com/astarte-platform/astarte-kubernetes-operator/internal/misc"
-	"github.com/astarte-platform/astarte-kubernetes-operator/internal/version"
 )
 
 // EnsureAstarteGenericAPI reconciles any component compatible with AstarteGenericAPISpec with a custom Probe
@@ -349,6 +348,10 @@ func getAstarteAppEngineAPIEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 				Value: cr.Spec.Components.AppengineAPI.RoomEventsExchangeName,
 			})
 	}
+
+	// Vault support (Astarte >= 1.5)
+	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.AppEngineAPI)
+
 	return ret
 }
 
@@ -383,6 +386,9 @@ func getAstarteHousekeepingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 			})
 	}
 
+	// Vault support (Astarte >= 1.5)
+	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.Housekeeping)
+
 	return ret
 }
 
@@ -410,12 +416,8 @@ func getAstartePairingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	// FDO support
 	ret = appendAstarteFDOEnvVars(ret, cr)
 
-	// Vault support (available since Astarte 1.4)
-	if astarteVersionCheck, err := version.NewChecker(cr.Spec.Version); err != nil {
-		log.Info("skipping Vault env var injection: invalid Astarte version", "version", cr.Spec.Version, "error", err)
-	} else if astarteVersionCheck.Supports(version.Vault) {
-		ret = appendAstarteVaultEnvVars(ret, cr)
-	}
+	// Vault support
+	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.Pairing)
 
 	return ret
 }

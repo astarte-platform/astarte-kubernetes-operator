@@ -21,22 +21,27 @@ package defaultingress
 import (
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	apiv2alpha1 "github.com/astarte-platform/astarte-kubernetes-operator/api/api/v2alpha1"
 	ingressv2alpha1 "github.com/astarte-platform/astarte-kubernetes-operator/api/ingress/v2alpha1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+const (
+	testIngressAPIHost  = "api.astarte.example.com"
+	testIngressAstarte  = "test-astarte"
+	testHAProxyFDOPath  = "/fdo"
+	testNginxFDORawPath = "/()(fdo(?:/|$).*)"
 )
 
 func TestHAProxyAPIIngressRulesFDORoute(t *testing.T) {
 	parent := &apiv2alpha1.Astarte{
 		Spec: apiv2alpha1.AstarteSpec{
+			Version: "1.4.0",
 			API: apiv2alpha1.AstarteAPISpec{
-				Host: "api.astarte.example.com",
+				Host: testIngressAPIHost,
 			},
-			Features: apiv2alpha1.AstarteFeatures{
-				FDO: &apiv2alpha1.AstarteFDOSpec{
-					Enable: true,
-				},
-			},
+			FDO: &apiv2alpha1.AstarteFDOSpec{Enable: true},
 		},
 	}
 	cr := &ingressv2alpha1.AstarteDefaultIngress{
@@ -46,7 +51,7 @@ func TestHAProxyAPIIngressRulesFDORoute(t *testing.T) {
 			},
 		},
 		Spec: ingressv2alpha1.AstarteDefaultIngressSpec{
-			Astarte: "test-astarte",
+			Astarte: testIngressAstarte,
 		},
 	}
 
@@ -61,7 +66,7 @@ func TestHAProxyAPIIngressRulesFDORoute(t *testing.T) {
 			continue
 		}
 		for _, path := range rule.HTTP.Paths {
-			if path.Path == "/fdo" {
+			if path.Path == testHAProxyFDOPath {
 				foundFDO = true
 				break
 			}
@@ -71,19 +76,31 @@ func TestHAProxyAPIIngressRulesFDORoute(t *testing.T) {
 	if !foundFDO {
 		t.Errorf("Expected /fdo ingress route in HAProxy rules when FDO is enabled, but none was found")
 	}
+
+	// Verify FDO disabled on < 1.4.0 removes the /fdo route
+	parent.Spec.Version = "1.3.0"
+	parent.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{Enable: false}
+	rulesDisabled := getHAProxyAPIIngressRules(cr, parent)
+	for _, rule := range rulesDisabled {
+		if rule.HTTP == nil {
+			continue
+		}
+		for _, path := range rule.HTTP.Paths {
+			if path.Path == testHAProxyFDOPath {
+				t.Errorf("Did not expect /fdo ingress route in HAProxy rules when FDO is disabled on 1.3.0")
+			}
+		}
+	}
 }
 
 func TestNginxAPIIngressRulesFDORoute(t *testing.T) {
 	parent := &apiv2alpha1.Astarte{
 		Spec: apiv2alpha1.AstarteSpec{
+			Version: "1.4.0",
 			API: apiv2alpha1.AstarteAPISpec{
-				Host: "api.astarte.example.com",
+				Host: testIngressAPIHost,
 			},
-			Features: apiv2alpha1.AstarteFeatures{
-				FDO: &apiv2alpha1.AstarteFDOSpec{
-					Enable: true,
-				},
-			},
+			FDO: &apiv2alpha1.AstarteFDOSpec{Enable: true},
 		},
 	}
 	cr := &ingressv2alpha1.AstarteDefaultIngress{
@@ -93,7 +110,7 @@ func TestNginxAPIIngressRulesFDORoute(t *testing.T) {
 			},
 		},
 		Spec: ingressv2alpha1.AstarteDefaultIngressSpec{
-			Astarte: "test-astarte",
+			Astarte: testIngressAstarte,
 		},
 	}
 
@@ -108,7 +125,7 @@ func TestNginxAPIIngressRulesFDORoute(t *testing.T) {
 			continue
 		}
 		for _, path := range rule.HTTP.Paths {
-			if path.Path == "/fdo(/|$)(.*)" {
+			if path.Path == testNginxFDORawPath {
 				foundFDO = true
 				break
 			}
@@ -116,6 +133,6 @@ func TestNginxAPIIngressRulesFDORoute(t *testing.T) {
 	}
 
 	if !foundFDO {
-		t.Errorf("Expected /fdo(/|$)(.*) ingress route in Nginx rules when FDO is enabled, but none was found")
+		t.Errorf("Expected /()(fdo(?:/|$).*) ingress route in Nginx rules when FDO is enabled, but none was found")
 	}
 }

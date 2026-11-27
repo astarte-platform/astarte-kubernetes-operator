@@ -160,7 +160,7 @@ func getHAProxyAPIIngressRules(cr *ingressv2alpha1.AstarteDefaultIngress, parent
 					},
 				},
 			})
-			if component == apiv2alpha1.Pairing && parent.Spec.Features.FDO != nil && parent.Spec.Features.FDO.Enable {
+			if component == apiv2alpha1.Pairing && misc.IsFDOEnabled(parent) {
 				apiPaths = append(apiPaths, networkingv1.HTTPIngressPath{
 					Path:     "/fdo",
 					PathType: &pathTypePrefix,
@@ -173,21 +173,6 @@ func getHAProxyAPIIngressRules(cr *ingressv2alpha1.AstarteDefaultIngress, parent
 				})
 			}
 		}
-	}
-
-	// Add /fdo path pointing to the pairing service
-	if misc.IsAstarteComponentDeployed(parent, apiv2alpha1.Pairing) {
-		pairing := apiv2alpha1.Pairing
-		apiPaths = append(apiPaths, networkingv1.HTTPIngressPath{
-			Path:     "/fdo",
-			PathType: &pathTypePrefix,
-			Backend: networkingv1.IngressBackend{
-				Service: &networkingv1.IngressServiceBackend{
-					Name: cr.Spec.Astarte + "-" + pairing.ServiceName(),
-					Port: networkingv1.ServiceBackendPort{Name: "http"},
-				},
-			},
-		})
 	}
 
 	// Add API host with all API paths
@@ -264,14 +249,14 @@ func getNgnixAPIIngressRules(cr *ingressv2alpha1.AstarteDefaultIngress, parent *
 					},
 				},
 			})
-			if component == apiv2alpha1.Pairing && parent.Spec.Features.FDO != nil && parent.Spec.Features.FDO.Enable {
+			if component == apiv2alpha1.Pairing && misc.IsFDOEnabled(parent) {
 				ingressRules = append(ingressRules, networkingv1.IngressRule{
 					Host: parent.Spec.API.Host,
 					IngressRuleValue: networkingv1.IngressRuleValue{
 						HTTP: &networkingv1.HTTPIngressRuleValue{
 							Paths: []networkingv1.HTTPIngressPath{
 								{
-									Path:     "/fdo(/|$)(.*)",
+									Path:     "/()(fdo(?:/|$).*)",
 									PathType: &pathTypePrefix,
 									Backend: networkingv1.IngressBackend{
 										Service: &networkingv1.IngressServiceBackend{
@@ -286,29 +271,6 @@ func getNgnixAPIIngressRules(cr *ingressv2alpha1.AstarteDefaultIngress, parent *
 				})
 			}
 		}
-	}
-
-	if misc.IsAstarteComponentDeployed(parent, apiv2alpha1.Pairing) {
-		pairing := apiv2alpha1.Pairing
-		ingressRules = append(ingressRules, networkingv1.IngressRule{
-			Host: parent.Spec.API.Host,
-			IngressRuleValue: networkingv1.IngressRuleValue{
-				HTTP: &networkingv1.HTTPIngressRuleValue{
-					Paths: []networkingv1.HTTPIngressPath{
-						{
-							Path:     "/fdo(/|$)(.*)",
-							PathType: &pathTypePrefix,
-							Backend: networkingv1.IngressBackend{
-								Service: &networkingv1.IngressServiceBackend{
-									Name: cr.Spec.Astarte + "-" + pairing.ServiceName(),
-									Port: networkingv1.ServiceBackendPort{Name: "http"},
-								},
-							},
-						},
-					},
-				},
-			},
-		})
 	}
 
 	// and handle the Dashboard, if needed

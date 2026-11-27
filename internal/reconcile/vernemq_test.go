@@ -41,7 +41,6 @@ var _ = Describe("VerneMQ testing", Ordered, Serial, func() {
 		CustomRabbitMQManagementPort = 80
 		CustomVerneMQHost            = "broker.astarte-example.com"
 		CustomVerneMQPort            = 8884
-		AstarteVersion               = "1.3.0"
 	)
 
 	var cr *apiv2alpha1.Astarte

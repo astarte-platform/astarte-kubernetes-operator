@@ -294,6 +294,9 @@ func getAstarteDataUpdaterPlantBackendEnvVars(replicaIndex, replicas int, cr *ap
 			})
 	}
 
+	// Vault support for DataUpdaterPlant (Astarte >= 1.5)
+	ret = appendAstarteVaultEnvVarsForComponent(ret, cr, apiv2alpha1.DataUpdaterPlant)
+
 	return ret
 }
 

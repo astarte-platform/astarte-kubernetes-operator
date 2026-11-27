@@ -421,11 +421,11 @@ var _ = Describe("Astarte Probes testing", Ordered, Serial, func() {
 
 			Context("with default probe for Astarte 1.5.0", func() {
 				It("returns the /healthz readiness probe", func() {
-					cr.Spec.Version = "1.5.0"
+					cr.Spec.Version = Astarte15Version
 					readiness := getVerneMQReadinessProbe(cr)
 					Expect(readiness).ToNot(BeNil())
 					Expect(readiness.HTTPGet).ToNot(BeNil())
-					Expect(readiness.HTTPGet.Path).To(Equal("/healthz"))
+					Expect(readiness.HTTPGet.Path).To(Equal(astarteHealthzPath))
 					Expect(readiness.HTTPGet.Port.IntVal).To(Equal(int32(8888)))
 				})
 			})
@@ -458,6 +458,17 @@ var _ = Describe("Astarte Probes testing", Ordered, Serial, func() {
 					Expect(liveness.TimeoutSeconds).To(Equal(int32(10)))
 					Expect(liveness.PeriodSeconds).To(Equal(int32(20)))
 					Expect(liveness.FailureThreshold).To(Equal(int32(3)))
+				})
+			})
+
+			Context("with default probe for Astarte 1.5.0", func() {
+				It("returns the /healthz liveness probe", func() {
+					cr.Spec.Version = Astarte15Version
+					liveness := getVerneMQLivenessProbe(cr)
+					Expect(liveness).ToNot(BeNil())
+					Expect(liveness.HTTPGet).ToNot(BeNil())
+					Expect(liveness.HTTPGet.Path).To(Equal(astarteHealthzPath))
+					Expect(liveness.HTTPGet.Port.IntVal).To(Equal(int32(8888)))
 				})
 			})
 

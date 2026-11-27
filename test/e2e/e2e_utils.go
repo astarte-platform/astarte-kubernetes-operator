@@ -658,8 +658,22 @@ func DumpAstarteDebuggingInfo() {
 	}
 	_, _ = fmt.Fprintf(GinkgoWriter, "\n\nAstarte CR YAML:\n%s\n", string(output))
 
-	// Possibly we could also dump the logs for Astarte pods, describe Astarte services, etc.
-	// For now, we focus on the most relevant resources, but we can expand this function as needed.
+	podsCmd := exec.Command("kubectl", "get", "pods", "-n", astarteNamespace,
+		"-o", "jsonpath={.items[*].metadata.name}")
+	if podsOut, err := Run(podsCmd); err == nil {
+		for _, pod := range strings.Fields(string(podsOut)) {
+			logCmd := exec.Command("kubectl", "logs", pod, "-n", astarteNamespace,
+				"--all-containers=true", "--tail=100")
+			logsOut, _ := Run(logCmd)
+			_, _ = fmt.Fprintf(GinkgoWriter, "\n\nLogs for pod %s:\n%s\n", pod, string(logsOut))
+
+			prevCmd := exec.Command("kubectl", "logs", pod, "-n", astarteNamespace,
+				"--all-containers=true", "--previous", "--tail=100")
+			if prevOut, prevErr := Run(prevCmd); prevErr == nil && len(prevOut) > 0 {
+				_, _ = fmt.Fprintf(GinkgoWriter, "\n\nPrevious logs for pod %s:\n%s\n", pod, string(prevOut))
+			}
+		}
+	}
 }
 
 func UninstallRabbitMQClusterOperator() {

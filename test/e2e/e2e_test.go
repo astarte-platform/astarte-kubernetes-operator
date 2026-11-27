@@ -19,30 +19,71 @@ limitations under the License.
 package e2e
 
 import (
+	"os/exec"
 	"path/filepath"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
+	. "github.com/onsi/ginkgo/v2" //nolint:staticcheck
+	. "github.com/onsi/gomega"    //nolint:staticcheck
 )
 
-var _ = Describe("Astarte Operator", func() {
+func ensureAstarteExternalSecrets() {
+	secretExists := func(name string) bool {
+		cmd := exec.Command("kubectl", "get", "secret", name, "-n", astarteNamespace)
+		_, err := Run(cmd)
+		return err == nil
+	}
+
+	if !secretExists("rabbitmq-connection-secret") {
+		EventuallyWithOffset(1,
+			CreateRabbitMQConnectionSecret,
+			DefaultTimeout,
+			DefaultRetryInterval,
+		).Should(Succeed())
+	}
+
+	if !secretExists("scylladb-connection-secret") {
+		EventuallyWithOffset(1,
+			CreateScyllaConnectionSecret,
+			DefaultTimeout,
+			DefaultRetryInterval,
+		).Should(Succeed())
+	}
+
+	if !secretExists("vault-connection-string") {
+		secretData := map[string]string{"connection-string": "root"}
+		Expect(CreateSecret("vault-connection-string", astarteNamespace, secretData)).To(Succeed())
+	}
+}
+
+var _ = Describe("Astarte Operator", Ordered, func() {
 	Context("CR lifecycle", func() {
-		targetTestVersions := map[string]string{
-			"1.4": "test/manifests/api_v2alpha1_astarte_1.4.yaml",
+		targetTestVersions := []struct {
+			version      string
+			manifestPath string
+		}{
+			{version: "1.4", manifestPath: "test/manifests/api_v2alpha1_astarte_1.4.yaml"},
+			{version: "1.5", manifestPath: "test/manifests/api_v2alpha1_astarte_1.5.yaml"},
 		}
 
-		for k, v := range targetTestVersions {
-			version := k
-			manifestPath := v
+		for _, target := range targetTestVersions {
+			version := target.version
+			manifestPath := target.manifestPath
 
 			It("should create, verify health, and clean up an Astarte v"+version+" instance", func() {
 				projectDir, _ := GetProjectDir()
 				manifest := filepath.Join(projectDir, manifestPath)
 
-				By("creating an instance of Astarte (CR)")
-				Expect(InstallAstarte(manifest)).To(Succeed())
+				By("ensuring external dependency secrets exist")
+				ensureAstarteExternalSecrets()
 
-				By("ensuring that the Astarte health becomes green")
+				By("creating an instance of Astarte (CR)")
+				EventuallyWithOffset(1,
+					InstallAstarte,
+					DefaultTimeout,
+					DefaultRetryInterval,
+				).WithArguments(manifest).Should(Succeed())
+
+				By("ensuring that the Astarte v" + version + " health becomes green")
 				EventuallyWithOffset(1,
 					EnsureAstarteWithInfoDump,
 					DefaultTimeout,

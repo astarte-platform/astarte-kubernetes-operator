@@ -39,6 +39,9 @@ import (
 
 const Timeout = "30s"
 const Interval = "1s"
+const AstarteVersion = "1.3.0"
+const Astarte14Version = "1.4.0"
+const Astarte15Version = "1.5.0"
 
 var cfg *rest.Config
 var k8sClient client.Client

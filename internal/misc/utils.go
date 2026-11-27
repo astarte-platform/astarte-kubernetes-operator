@@ -33,6 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	apiv2alpha1 "github.com/astarte-platform/astarte-kubernetes-operator/api/api/v2alpha1"
+	"github.com/astarte-platform/astarte-kubernetes-operator/internal/version"
 )
 
 const (
@@ -400,4 +401,15 @@ func GetCassandraUserCredentialsSecret(cr *apiv2alpha1.Astarte) (string, string,
 		return cr.Spec.Cassandra.Connection.CredentialsSecret.Name, cr.Spec.Cassandra.Connection.CredentialsSecret.UsernameKey, cr.Spec.Cassandra.Connection.CredentialsSecret.PasswordKey
 	}
 	return cr.Name + "-cassandra-user-credentials", CassandraDefaultUserCredentialsUsernameKey, CassandraDefaultUserCredentialsPasswordKey
+}
+
+// IsFDOEnabled returns true if FDO is enabled for the Astarte CR.
+// In Astarte >= 1.4.0, FDO is mandatory and always enabled.
+// In Astarte < 1.4.0, FDO is opt-in via spec.fdo.enable.
+func IsFDOEnabled(cr *apiv2alpha1.Astarte) bool {
+	if cr.Spec.FDO != nil && cr.Spec.FDO.Enable {
+		return true
+	}
+	checker, err := version.NewChecker(cr.Spec.Version)
+	return err == nil && !checker.Supports(version.OptionalFDO)
 }

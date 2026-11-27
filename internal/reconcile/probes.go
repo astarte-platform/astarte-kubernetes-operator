@@ -25,6 +25,12 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
+const (
+	astarteHealthPath   = "/health"
+	astarteHealthzPath  = "/healthz"
+	astarte15Constraint = ">= 1.5.0-0"
+)
+
 // ----- Astarte Component Probes -----
 // getAstarteComponentStartupProbe returns the custom startup probe if set, nil otherwise
 func getAstarteComponentStartupProbe(res apiv2alpha1.AstarteGenericClusteredResource) *v1.Probe {
@@ -75,11 +81,11 @@ func getAstarteDefaultProbe(component apiv2alpha1.AstarteComponent) *v1.Probe {
 	// Custom components
 	if component == apiv2alpha1.Housekeeping {
 		// We need a much longer timeout, as we have an initialization which happens 3 times
-		return getDefaultProbeWithThreshold("/health", 15)
+		return getDefaultProbeWithThreshold(astarteHealthPath, 15)
 	}
 
 	// The rest are generic probes on /health
-	return getDefaultProbeWithThreshold("/health", 5)
+	return getDefaultProbeWithThreshold(astarteHealthPath, 5)
 }
 
 // ----- CFSSL Probes -----
@@ -139,8 +145,8 @@ func getVerneMQReadinessProbe(cr *apiv2alpha1.Astarte) *v1.Probe {
 		return cr.Spec.VerneMQ.ReadinessProbe
 	}
 	probe := getVerneMQDefaultProbe()
-	if version.CheckConstraintAgainstAstarteVersion(">= 1.5.0-0", cr.Spec.Version) == nil {
-		probe.HTTPGet.Path = "/healthz"
+	if version.CheckConstraintAgainstAstarteVersion(astarte15Constraint, cr.Spec.Version) == nil {
+		probe.HTTPGet.Path = astarteHealthzPath
 	}
 	return probe
 }
@@ -150,7 +156,11 @@ func getVerneMQLivenessProbe(cr *apiv2alpha1.Astarte) *v1.Probe {
 	if cr.Spec.VerneMQ.LivenessProbe != nil {
 		return cr.Spec.VerneMQ.LivenessProbe
 	}
-	return getVerneMQDefaultProbe()
+	probe := getVerneMQDefaultProbe()
+	if version.CheckConstraintAgainstAstarteVersion(astarte15Constraint, cr.Spec.Version) == nil {
+		probe.HTTPGet.Path = astarteHealthzPath
+	}
+	return probe
 }
 
 // getVerneMQStartupProbe returns the startup probe for VerneMQ
