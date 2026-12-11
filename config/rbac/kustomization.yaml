@@ -28,4 +28,3 @@ resources:
 - api_astarte_viewer_role.yaml
 - ingress_astartedefaultingress_editor_role.yaml
 - ingress_astartedefaultingress_viewer_role.yaml
-

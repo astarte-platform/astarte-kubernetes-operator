@@ -45,7 +45,7 @@ func buildContentSecurityPolicy(cr *ingressv2alpha1.AstarteDefaultIngress, paren
 	}
 
 	backend := parent.Spec.API.Host
-	var parts []string
+	parts := make([]string, 0, 7)
 
 	// The best practice for CSP would be to deny everything and allow only
 	// the content we need from the sources we trust.
@@ -116,6 +116,7 @@ func getCommonIngressAnnotations(cr *ingressv2alpha1.AstarteDefaultIngress, pare
 	annotations = map[string]string{
 		"haproxy.org/backend-config-snippet": getHAProxyBackendConfig(parent),
 		"haproxy.org/ssl-redirect":           strconv.FormatBool(apiSslRedirect),
+		"haproxy.org/ssl-redirect-port":      "443",
 		"haproxy.org/response-set-header": "\n" +
 			"Content-Security-Policy " + buildContentSecurityPolicy(cr, parent) + "\n" +
 			"X-Content-Type-Options nosniff\n" +
@@ -143,8 +144,8 @@ func appendHAProxyCorsAnnotations(enableCors bool, annotations map[string]string
 	return annotations
 }
 
-// getHAProxyBackendConfig returns the backend config snippet for HAProxy Ingresses
-// Performs path rewriting only for Astarte API paths, leaving others (like dashboard) untouched.
+// getHAProxyBackendConfig returns the backend config snippet for HAProxy Ingresses.
+// It rewrites standard Astarte API paths while preserving FDO and dashboard paths.
 func getHAProxyBackendConfig(cr *apiv2alpha1.Astarte) string {
 	return fmt.Sprintf(`http-request replace-path /(appengine|pairing|housekeeping|realmmanagement)/(.*) /\2 if { hdr(host) -i %s }`, cr.Spec.API.Host)
 }

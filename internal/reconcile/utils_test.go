@@ -19,7 +19,6 @@ limitations under the License.
 package reconcile
 
 import (
-	"context"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base32"
@@ -50,6 +49,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 		CassandraCASecret      = "cassandra-ca-secret"
 		CustomPVCName          = "test-pvc"
 		RabbitMQCASecret       = "rabbitmq-ca-secret"
+		VaultCASecret          = "vault-ca-secret"
 	)
 
 	var cr *apiv2alpha1.Astarte
@@ -71,7 +71,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 	})
 
 	AfterEach(func() {
-		integrationutils.TeardownResourcesInNamespace(context.Background(), k8sClient, CustomAstarteNamespace)
+		integrationutils.TeardownResourcesInNamespace(ctx, k8sClient, CustomAstarteNamespace)
 	})
 
 	Describe("Test getAstarteCommonEnvVars", func() {
@@ -148,7 +148,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify secret was created
 			secret := &v1.Secret{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret)
@@ -183,7 +183,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify secret was created
 			secret := &v1.Secret{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret)
@@ -223,7 +223,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify ServiceAccount
 			sa := &v1.ServiceAccount{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      name,
 					Namespace: CustomAstarteNamespace,
 				}, sa)
@@ -232,7 +232,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify Role
 			role := &rbacv1.Role{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      name,
 					Namespace: CustomAstarteNamespace,
 				}, role)
@@ -243,7 +243,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify RoleBinding
 			rb := &rbacv1.RoleBinding{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      name,
 					Namespace: CustomAstarteNamespace,
 				}, rb)
@@ -272,7 +272,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify secret was created
 			secret := &v1.Secret{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret)
@@ -280,7 +280,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 
 			// Verify cookie content
 			Eventually(func() bool {
-				if err := k8sClient.Get(context.Background(), types.NamespacedName{
+				if err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret); err != nil {
@@ -308,7 +308,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Get the original cookie
 			secret := &v1.Secret{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret)
@@ -321,7 +321,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 
 			// Verify cookie wasn't changed
 			Eventually(func() string {
-				if err := k8sClient.Get(context.Background(), types.NamespacedName{
+				if err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      secretName,
 					Namespace: CustomAstarteNamespace,
 				}, secret); err != nil {
@@ -604,7 +604,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Verify service was created
 			service := &v1.Service{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      serviceName,
 					Namespace: CustomAstarteNamespace,
 				}, service)
@@ -634,7 +634,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			// Wait for service creation to complete
 			service := &v1.Service{}
 			Eventually(func() error {
-				return k8sClient.Get(context.Background(), types.NamespacedName{
+				return k8sClient.Get(ctx, types.NamespacedName{
 					Name:      serviceName,
 					Namespace: CustomAstarteNamespace,
 				}, service)
@@ -647,7 +647,7 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 
 			// Verify service was updated
 			Eventually(func() map[string]string {
-				if err := k8sClient.Get(context.Background(), types.NamespacedName{
+				if err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      serviceName,
 					Namespace: CustomAstarteNamespace,
 				}, service); err != nil {
@@ -791,6 +791,56 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			Expect(volumeNames).To(ContainElement("rabbitmq-ssl-ca"))
 			Expect(volumeNames).To(ContainElement("cassandra-ssl-ca"))
 		})
+
+		It("should include Vault SSL volume when configured", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						CustomCASecret: v1.LocalObjectReference{
+							Name: VaultCASecret,
+						},
+					},
+				},
+			}
+
+			volumes := getAstarteCommonVolumes(cr)
+
+			// Expect beam-config + vault-ssl-ca
+			Expect(volumes).To(HaveLen(2))
+
+			var foundVaultVolume bool
+			for _, vol := range volumes {
+				if vol.Name == "vault-ssl-ca" {
+					foundVaultVolume = true
+					Expect(vol.VolumeSource.Secret).ToNot(BeNil())
+					Expect(vol.VolumeSource.Secret.SecretName).To(Equal(VaultCASecret))
+					Expect(vol.VolumeSource.Secret.Items).To(HaveLen(1))
+					Expect(vol.VolumeSource.Secret.Items[0].Key).To(Equal("ca.crt"))
+					Expect(vol.VolumeSource.Secret.Items[0].Path).To(Equal("ca.crt"))
+				}
+			}
+			Expect(foundVaultVolume).To(BeTrue())
+		})
+
+		It("should not include Vault SSL volume when Vault CA secret name is empty", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+				},
+			}
+
+			volumes := getAstarteCommonVolumes(cr)
+
+			Expect(volumes).To(HaveLen(1))
+			Expect(volumes[0].Name).To(Equal("beam-config"))
+		})
 	})
 
 	Describe("Test getAstarteCommonVolumeMounts", func() {
@@ -858,6 +908,339 @@ var _ = Describe("Utils functions testing", Ordered, Serial, func() {
 			Expect(mountNames).To(ContainElement("beam-config"))
 			Expect(mountNames).To(ContainElement("rabbitmq-ssl-ca"))
 			Expect(mountNames).To(ContainElement("cassandra-ssl-ca"))
+		})
+
+		It("should include Vault SSL mount when configured", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						CustomCASecret: v1.LocalObjectReference{
+							Name: VaultCASecret,
+						},
+					},
+				},
+			}
+
+			mounts := getAstarteCommonVolumeMounts(cr)
+
+			// Expect beam-config + vault-ssl-ca
+			Expect(mounts).To(HaveLen(2))
+
+			var foundVaultMount bool
+			for _, mount := range mounts {
+				if mount.Name == "vault-ssl-ca" {
+					foundVaultMount = true
+					Expect(mount.MountPath).To(Equal("/vault-ssl"))
+					Expect(mount.ReadOnly).To(BeTrue())
+				}
+			}
+			Expect(foundVaultMount).To(BeTrue())
+		})
+	})
+
+	Describe("Test appendAstarteVaultEnvVars", func() {
+		It("should return no env vars when Vault is nil", func() {
+			cr.Spec.Vault = nil
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+			Expect(result).To(BeEmpty())
+		})
+
+		It("should set ASTARTE_VAULT_HOST and ASTARTE_VAULT_PORT with default port when port is nil", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: nil,
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(3))
+			Expect(result[0].Name).To(Equal("ASTARTE_VAULT_HOST"))
+			Expect(result[0].Value).To(Equal("vault.example.com"))
+			Expect(result[1].Name).To(Equal("ASTARTE_VAULT_PORT"))
+			Expect(result[1].Value).To(Equal("8200"))
+			Expect(result[2].Name).To(Equal("ASTARTE_VAULT_SSL_ENABLED"))
+			Expect(result[2].Value).To(Equal("false"))
+		})
+
+		It("should set ASTARTE_VAULT_HOST and ASTARTE_VAULT_PORT with custom port", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(9200),
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(3))
+			Expect(result[0].Name).To(Equal("ASTARTE_VAULT_HOST"))
+			Expect(result[0].Value).To(Equal("vault.example.com"))
+			Expect(result[1].Name).To(Equal("ASTARTE_VAULT_PORT"))
+			Expect(result[1].Value).To(Equal("9200"))
+			Expect(result[2].Name).To(Equal("ASTARTE_VAULT_SSL_ENABLED"))
+			Expect(result[2].Value).To(Equal("false"))
+		})
+
+		It("should set token auth env vars when connectionStringSecret is provided", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					ConnectionStringSecret: &apiv2alpha1.ConnectionStringSecret{
+						Name: "vault-token-secret",
+						Key:  "token",
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(5))
+			Expect(result[0].Name).To(Equal("ASTARTE_VAULT_HOST"))
+			Expect(result[0].Value).To(Equal("vault.example.com"))
+			Expect(result[1].Name).To(Equal("ASTARTE_VAULT_PORT"))
+			Expect(result[1].Value).To(Equal("8200"))
+			Expect(result[2].Name).To(Equal("ASTARTE_VAULT_AUTHENTICATION_MECHANISM"))
+			Expect(result[2].Value).To(Equal("token"))
+			Expect(result[3].Name).To(Equal("ASTARTE_VAULT_TOKEN"))
+			Expect(result[3].ValueFrom).ToNot(BeNil())
+			Expect(result[3].ValueFrom.SecretKeyRef.Name).To(Equal("vault-token-secret"))
+			Expect(result[3].ValueFrom.SecretKeyRef.Key).To(Equal("token"))
+			Expect(result[4].Name).To(Equal("ASTARTE_VAULT_SSL_ENABLED"))
+			Expect(result[4].Value).To(Equal("false"))
+		})
+
+		It("should set SSL env vars when SSL is enabled", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						Enable: true,
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(3))
+			Expect(result[0].Name).To(Equal("ASTARTE_VAULT_HOST"))
+			Expect(result[0].Value).To(Equal("vault.example.com"))
+			Expect(result[1].Name).To(Equal("ASTARTE_VAULT_PORT"))
+			Expect(result[1].Value).To(Equal("8200"))
+			Expect(result[2].Name).To(Equal("ASTARTE_VAULT_SSL_ENABLED"))
+			Expect(result[2].Value).To(Equal("true"))
+		})
+
+		It("should set CA file env var when SSL is enabled with custom CA", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						Enable: true,
+						CustomCASecret: v1.LocalObjectReference{
+							Name: "vault-ca",
+						},
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(4))
+			Expect(result[3].Name).To(Equal("ASTARTE_VAULT_SSL_CA_FILE"))
+			Expect(result[3].Value).To(Equal("/vault-ssl/ca.crt"))
+		})
+
+		It("should set custom SNI env var when provided", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						Enable:    true,
+						CustomSNI: "custom.sni.example.com",
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(4))
+			Expect(result[3].Name).To(Equal("ASTARTE_VAULT_SSL_CUSTOM_SNI"))
+			Expect(result[3].Value).To(Equal("custom.sni.example.com"))
+		})
+
+		It("should set disable SNI env var when SNI is explicitly disabled", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+					SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+						Enable: true,
+						SNI:    pointy.Bool(false),
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(4))
+			Expect(result[3].Name).To(Equal("ASTARTE_VAULT_SSL_DISABLE_SNI"))
+			Expect(result[3].Value).To(Equal("true"))
+		})
+
+		It("should set ASTARTE_VAULT_BASE_NAMESPACE when BaseNamespace is provided", func() {
+			cr.Spec.Vault = &apiv2alpha1.AstarteVaultSpec{
+				BaseNamespace: "astarte",
+				Connection: apiv2alpha1.AstarteVaultConnectionSpec{
+					HostAndPort: apiv2alpha1.HostAndPort{
+						Host: "vault.example.com",
+						Port: pointy.Int32(8200),
+					},
+				},
+			}
+
+			result := appendAstarteVaultEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(4))
+			Expect(result[0].Name).To(Equal("ASTARTE_VAULT_HOST"))
+			Expect(result[0].Value).To(Equal("vault.example.com"))
+			Expect(result[1].Name).To(Equal("ASTARTE_VAULT_PORT"))
+			Expect(result[1].Value).To(Equal("8200"))
+			Expect(result[2].Name).To(Equal("ASTARTE_VAULT_BASE_NAMESPACE"))
+			Expect(result[2].Value).To(Equal("astarte"))
+			Expect(result[3].Name).To(Equal("ASTARTE_VAULT_SSL_ENABLED"))
+			Expect(result[3].Value).To(Equal("false"))
+		})
+	})
+
+	Describe("appendAstarteRendezvousServerEnvVars", func() {
+		It("should return empty when FDO is nil", func() {
+			cr.Spec.FDO = nil
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+			Expect(result).To(BeEmpty())
+		})
+
+		It("should return empty when RendezvousServer is nil", func() {
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				RendezvousServer: nil,
+			}
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+			Expect(result).To(BeEmpty())
+		})
+
+		It("should set PAIRING_FDO_RENDEZVOUS_HOST and PAIRING_FDO_RENDEZVOUS_PORT with default port when port is nil", func() {
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: "rendezvous.example.com",
+							Port: nil,
+						},
+					},
+				},
+			}
+
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(5))
+			Expect(result[0].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_HOST"))
+			Expect(result[0].Value).To(Equal("rendezvous.example.com"))
+			Expect(result[1].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_PORT"))
+			Expect(result[1].Value).To(Equal("8041"))
+			Expect(result[2].Name).To(Equal("ASTARTE_BASE_URL_HOST"))
+			Expect(result[3].Name).To(Equal("ASTARTE_BASE_URL_PORT"))
+			Expect(result[4].Name).To(Equal("ASTARTE_BASE_URL_PROTOCOL"))
+		})
+
+		It("should set PAIRING_FDO_RENDEZVOUS_HOST and PAIRING_FDO_RENDEZVOUS_PORT with custom port", func() {
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: "rendezvous.example.com",
+							Port: pointy.Int32(9090),
+						},
+					},
+				},
+			}
+
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(5))
+			Expect(result[0].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_HOST"))
+			Expect(result[0].Value).To(Equal("rendezvous.example.com"))
+			Expect(result[1].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_PORT"))
+			Expect(result[1].Value).To(Equal("9090"))
+		})
+
+		It("should set SSL env vars when SSL is enabled", func() {
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: "rendezvous.example.com",
+							Port: pointy.Int32(8041),
+						},
+						SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+							Enable: true,
+						},
+					},
+				},
+			}
+
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(6))
+			Expect(result[5].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_SSL_ENABLED"))
+			Expect(result[5].Value).To(Equal("true"))
+		})
+
+		It("should set CA file env var when SSL is enabled with custom CA", func() {
+			cr.Spec.FDO = &apiv2alpha1.AstarteFDOSpec{
+				RendezvousServer: &apiv2alpha1.AstarteRendezvousServerSpec{
+					Connection: apiv2alpha1.AstarteRendezvousServerConnectionSpec{
+						HostAndPort: apiv2alpha1.HostAndPort{
+							Host: "rendezvous.example.com",
+							Port: pointy.Int32(8041),
+						},
+						SSLConfiguration: apiv2alpha1.GenericSSLConfigurationSpec{
+							Enable: true,
+							CustomCASecret: v1.LocalObjectReference{
+								Name: "rendezvous-ca",
+							},
+						},
+					},
+				},
+			}
+
+			result := appendAstarteRendezvousServerEnvVars([]v1.EnvVar{}, cr)
+
+			Expect(result).To(HaveLen(7))
+			Expect(result[6].Name).To(Equal("PAIRING_FDO_RENDEZVOUS_SSL_CA_FILE"))
+			Expect(result[6].Value).To(Equal("/rendezvous-ssl/ca.crt"))
 		})
 	})
 

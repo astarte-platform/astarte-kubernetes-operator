@@ -3,8 +3,8 @@ name: astarte-operator
 description: The Astarte Kubernetes Operator Helm Chart.
 type: application
 
-version: "25.5.0-dev"
-appVersion: "25.5.0-dev"
+version: "26.7.0-rc.6"
+appVersion: "26.7.0-rc.6"
 kubeVersion: ">= 1.19.0-0"
 
 home: https://github.com/astarte-platform/astarte-kubernetes-operator
@@ -20,4 +20,8 @@ maintainers:
     email: mattia.mazzucato@secomind.com
   - name: annopaolo
     email: arnaldo.cesco@secomind.com
-icon: https://github.com/astarte-platform/astarte-kubernetes-operator/blob/master/mascotte.svg
+  - email: luca.marchiori@secomind.com
+    name: lucamarchiori
+  - email: guilherme.crocetti@secomind.com
+    name: guicrocetti
+icon: https://raw.githubusercontent.com/astarte-platform/astarte-kubernetes-operator/release-26.7/docs/documentation/images/clea_color.png

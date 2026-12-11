@@ -36,7 +36,7 @@ import (
 
 // EnsureAstarteDataUpdaterPlant manages multiple deployments for Astarte Data Updater Plant based on scalability requirements
 func EnsureAstarteDataUpdaterPlant(cr *apiv2alpha1.Astarte, dup apiv2alpha1.AstarteDataUpdaterPlantSpec, c client.Client, scheme *runtime.Scheme) error {
-	replicas := pointy.Int32Value(dup.AstarteGenericClusteredResource.Replicas, 1)
+	replicas := pointy.Int32Value(dup.Replicas, 1)
 	component := apiv2alpha1.DataUpdaterPlant
 
 	// Let's list the existing deployments labeled DUP
@@ -46,14 +46,14 @@ func EnsureAstarteDataUpdaterPlant(cr *apiv2alpha1.Astarte, dup apiv2alpha1.Asta
 		return err
 	}
 
-	if len(currentDUPDeployments.Items) > int(replicas) || !pointy.BoolValue(dup.AstarteGenericClusteredResource.Deploy, true) {
+	if len(currentDUPDeployments.Items) > int(replicas) || !pointy.BoolValue(dup.Deploy, true) {
 		// In this case, we should schedule for immediate deletion all of the deployments and recreate them.
 		if err := c.DeleteAllOf(context.Background(), &appsv1.Deployment{}, client.InNamespace(cr.Namespace),
 			client.MatchingLabels{"astarte-component": component.DashedString()}); err != nil {
 			return err
 		}
 		// If we shouldn't deploy, just return now then.
-		if !pointy.BoolValue(dup.AstarteGenericClusteredResource.Deploy, true) {
+		if !pointy.BoolValue(dup.Deploy, true) {
 			return nil
 		}
 	}
@@ -77,9 +77,15 @@ func EnsureAstarteDataUpdaterPlant(cr *apiv2alpha1.Astarte, dup apiv2alpha1.Asta
 		return err
 	}
 
+	// Reconcile shared RBAC resources for all DUP replicas
+	sharedRBACName := cr.Name + "-" + component.DashedString()
+	if err := reconcileStandardRBACForClusteringForApp(sharedRBACName, GetAstarteClusteredServicePolicyRules(), cr, c, scheme); err != nil {
+		return err
+	}
+
 	// Now proceed in creating a deployment for each DUP replica with its own set of queues
 	for i := 0; i < int(replicas); i++ {
-		if err := createIndexedDataUpdaterPlantDeployment(i, int(replicas), cr, dup, c, scheme); err != nil {
+		if err := createIndexedDataUpdaterPlantDeployment(i, int(replicas), cr, dup, sharedRBACName, c, scheme); err != nil {
 			return err
 		}
 	}
@@ -87,7 +93,7 @@ func EnsureAstarteDataUpdaterPlant(cr *apiv2alpha1.Astarte, dup apiv2alpha1.Asta
 	return nil
 }
 
-func createIndexedDataUpdaterPlantDeployment(replicaIndex, replicas int, cr *apiv2alpha1.Astarte, dup apiv2alpha1.AstarteDataUpdaterPlantSpec, c client.Client, scheme *runtime.Scheme) error {
+func createIndexedDataUpdaterPlantDeployment(replicaIndex, replicas int, cr *apiv2alpha1.Astarte, dup apiv2alpha1.AstarteDataUpdaterPlantSpec, sharedRBACName string, c client.Client, scheme *runtime.Scheme) error {
 	component := apiv2alpha1.DataUpdaterPlant
 
 	deploymentName := cr.Name + "-" + component.DashedString()
@@ -109,6 +115,9 @@ func createIndexedDataUpdaterPlantDeployment(replicaIndex, replicas int, cr *api
 		return err
 	}
 
+	podSpec := getAstarteGenericBackendPodSpec(deploymentName, replicaIndex, replicas, cr, dup.AstarteGenericClusteredResource, component)
+	podSpec.ServiceAccountName = sharedRBACName
+
 	deploymentSpec := appsv1.DeploymentSpec{
 		Selector: &metav1.LabelSelector{
 			MatchLabels: matchLabels,
@@ -118,7 +127,7 @@ func createIndexedDataUpdaterPlantDeployment(replicaIndex, replicas int, cr *api
 			ObjectMeta: metav1.ObjectMeta{
 				Labels: computePodLabels(dup.AstarteGenericClusteredResource, labels),
 			},
-			Spec: getAstarteGenericBackendPodSpec(deploymentName, replicaIndex, replicas, cr, dup.AstarteGenericClusteredResource, component),
+			Spec: podSpec,
 		},
 	}
 
@@ -130,7 +139,7 @@ func createIndexedDataUpdaterPlantDeployment(replicaIndex, replicas int, cr *api
 		}
 
 		// Assign the Spec.
-		deployment.ObjectMeta.Labels = labels
+		deployment.Labels = labels
 		deployment.Spec = deploymentSpec
 		// Always force to 1
 		deployment.Spec.Replicas = pointy.Int32(1)
