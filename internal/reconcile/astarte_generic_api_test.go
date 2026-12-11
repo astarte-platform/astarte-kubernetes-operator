@@ -39,6 +39,7 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 		CustomAstarteName       = "example-astarte-generic-api"
 		CustomAstarteNamespace  = "astarte-generic-api-test"
 		CustomAstarteInstanceID = "myastarteinstanceid"
+		AstarteVersion          = "1.3.0"
 	)
 
 	var cr *apiv2alpha1.Astarte
@@ -574,7 +575,7 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 		DescribeTable("should skip Vault env vars when Astarte version is < 1.4",
 			func(component apiv2alpha1.AstarteComponent) {
 				cr13 := cr.DeepCopy()
-				cr13.Spec.Version = "1.3.0"
+				cr13.Spec.Version = AstarteVersion
 				apiSpec := apiv2alpha1.AstarteGenericAPIComponentSpec{}
 
 				envs := getAstarteGenericAPIEnvVars(cr13.Name+"-"+component.DashedString(), cr13, apiSpec, component)

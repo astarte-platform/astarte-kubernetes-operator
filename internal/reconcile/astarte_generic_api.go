@@ -419,17 +419,6 @@ func getAstartePairingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	return ret
 }
 
-func appendVaultEnvVarsIfSupported(ret []v1.EnvVar, cr *apiv2alpha1.Astarte) []v1.EnvVar {
-	// Vault support (available since Astarte 1.4)
-	if astarteVersionCheck, err := version.NewChecker(cr.Spec.Version); err != nil {
-		log.Info("skipping Vault env var injection: invalid Astarte version", "version", cr.Spec.Version, "error", err)
-	} else if astarteVersionCheck.Supports(version.Vault) {
-		ret = appendAstarteVaultEnvVars(ret, cr)
-	}
-
-	return ret
-}
-
 func getAstarteFlowEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	// TODO: This assumes Flow runs paired with the rest of Astarte. Handle other cases.
 	ret := []v1.EnvVar{

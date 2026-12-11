@@ -40,6 +40,7 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 	const (
 		CustomAstarteName      = "test-astarte-backend"
 		CustomAstarteNamespace = "astarte-generic-backend-test"
+		AstarteVersion         = "1.3.0"
 	)
 
 	var cr *apiv2alpha1.Astarte
@@ -377,7 +378,7 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 
 		It("should skip Vault env vars for DataUpdaterPlant when Astarte version is < 1.4", func() {
 			cr13 := cr.DeepCopy()
-			cr13.Spec.Version = "1.3.0"
+			cr13.Spec.Version = AstarteVersion
 			backend := apiv2alpha1.AstarteGenericClusteredResource{}
 
 			envs := getAstarteGenericBackendEnvVars(cr13.Name+"-data-updater-plant", 0, 1, cr13, backend, apiv2alpha1.DataUpdaterPlant)
