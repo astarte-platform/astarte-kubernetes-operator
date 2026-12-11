@@ -523,6 +523,18 @@ func appendAstarteVaultEnvVars(ret []v1.EnvVar, cr *apiv2alpha1.Astarte) []v1.En
 	return ret
 }
 
+// appendVaultEnvVarsIfSupported appends Vault environment variables when the Astarte version supports Vault
+func appendVaultEnvVarsIfSupported(ret []v1.EnvVar, cr *apiv2alpha1.Astarte) []v1.EnvVar {
+	// Vault support (available since Astarte 1.4)
+	if astarteVersionCheck, err := version.NewChecker(cr.Spec.Version); err != nil {
+		log.Info("skipping Vault env var injection: invalid Astarte version", "version", cr.Spec.Version, "error", err)
+	} else if astarteVersionCheck.Supports(version.Vault) {
+		ret = appendAstarteVaultEnvVars(ret, cr)
+	}
+
+	return ret
+}
+
 func getAstarteCommonEnvVars(deploymentName string, cr *apiv2alpha1.Astarte, component apiv2alpha1.AstarteComponent) []v1.EnvVar {
 	ret := []v1.EnvVar{
 		{
