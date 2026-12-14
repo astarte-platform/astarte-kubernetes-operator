@@ -349,7 +349,7 @@ func getAstarteAppEngineAPIEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 			})
 	}
 
-	ret = appendVaultEnvVarsIfSupported(ret, cr)
+	ret = appendAstarteVaultEnvVars(ret, cr)
 
 	return ret
 }
@@ -385,7 +385,7 @@ func getAstarteHousekeepingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 			})
 	}
 
-	ret = appendVaultEnvVarsIfSupported(ret, cr)
+	ret = appendAstarteVaultEnvVars(ret, cr)
 
 	return ret
 }
@@ -414,7 +414,7 @@ func getAstartePairingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	// FDO support
 	ret = appendAstarteFDOEnvVars(ret, cr)
 
-	ret = appendVaultEnvVarsIfSupported(ret, cr)
+	ret = appendAstarteVaultEnvVars(ret, cr)
 
 	return ret
 }
