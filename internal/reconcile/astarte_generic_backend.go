@@ -294,6 +294,8 @@ func getAstarteDataUpdaterPlantBackendEnvVars(replicaIndex, replicas int, cr *ap
 			})
 	}
 
+	ret = appendVaultEnvVarsIfSupported(ret, cr)
+
 	return ret
 }
 
