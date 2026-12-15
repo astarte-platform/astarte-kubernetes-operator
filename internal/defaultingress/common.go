@@ -114,9 +114,9 @@ func getCommonIngressAnnotations(cr *ingressv2alpha1.AstarteDefaultIngress, pare
 	// From here on, we assume HAProxy Ingress Controller is in use
 
 	annotations = map[string]string{
-		"haproxy.org/backend-config-snippet": getHAProxyBackendConfig(parent),
-		"haproxy.org/ssl-redirect":           strconv.FormatBool(apiSslRedirect),
-		"haproxy.org/ssl-redirect-port":      "443",
+		"haproxy.org/path-rewrite":      getHAProxyPathRewrite(),
+		"haproxy.org/ssl-redirect":      strconv.FormatBool(apiSslRedirect),
+		"haproxy.org/ssl-redirect-port": "443",
 		"haproxy.org/response-set-header": "\n" +
 			"Content-Security-Policy " + buildContentSecurityPolicy(cr, parent) + "\n" +
 			"X-Content-Type-Options nosniff\n" +
@@ -144,10 +144,26 @@ func appendHAProxyCorsAnnotations(enableCors bool, annotations map[string]string
 	return annotations
 }
 
-// getHAProxyBackendConfig returns the backend config snippet for HAProxy Ingresses.
-// It rewrites standard Astarte API paths while preserving FDO and dashboard paths.
-func getHAProxyBackendConfig(cr *apiv2alpha1.Astarte) string {
-	return fmt.Sprintf(`http-request replace-path /(appengine|pairing|housekeeping|realmmanagement)/(.*) /\2 if { hdr(host) -i %s }`, cr.Spec.API.Host)
+// getHAProxyPathRewrite returns the value of the haproxy.org/path-rewrite
+// annotation, stripping the component prefix from standard Astarte API paths
+// while preserving FDO and dashboard paths. The rules are scoped by the
+// Ingress Controller to the paths of this Ingress, so no host condition is
+// needed. The backend-config-snippet annotation used previously is not
+// supported by HAProxy Ingress Controller >= 3.3 (silently ignored).
+func getHAProxyPathRewrite() string {
+	components := []apiv2alpha1.AstarteComponent{
+		apiv2alpha1.AppEngineAPI,
+		apiv2alpha1.FlowComponent,
+		apiv2alpha1.Pairing,
+		apiv2alpha1.RealmManagement,
+		apiv2alpha1.Housekeeping,
+	}
+
+	rules := make([]string, 0, len(components))
+	for _, component := range components {
+		rules = append(rules, fmt.Sprintf("/%s/(.*) /\\1", component.ServiceRelativePath()))
+	}
+	return strings.Join(rules, "\n")
 }
 
 func getIngressTLS(cr *ingressv2alpha1.AstarteDefaultIngress, parent *apiv2alpha1.Astarte, includeDashboard bool) []networkingv1.IngressTLS {
