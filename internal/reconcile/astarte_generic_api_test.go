@@ -39,7 +39,6 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 		CustomAstarteName       = "example-astarte-generic-api"
 		CustomAstarteNamespace  = "astarte-generic-api-test"
 		CustomAstarteInstanceID = "myastarteinstanceid"
-		AstarteVersion          = "1.3.0"
 	)
 
 	var cr *apiv2alpha1.Astarte
@@ -546,7 +545,7 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 			return false
 		}
 
-		DescribeTable("should inject Vault env vars for AppEngineAPI, Housekeeping and Pairing on Astarte >= 1.4",
+		DescribeTable("should inject Vault env vars for AppEngineAPI, Housekeeping and Pairing when Vault is configured",
 			func(component apiv2alpha1.AstarteComponent, expectVault bool) {
 				apiSpec := apiv2alpha1.AstarteGenericAPIComponentSpec{
 					AstarteGenericClusteredResource: apiv2alpha1.AstarteGenericClusteredResource{
@@ -572,13 +571,13 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 			Entry("Flow", apiv2alpha1.FlowComponent, false),
 		)
 
-		DescribeTable("should skip Vault env vars when Astarte version is < 1.4",
+		DescribeTable("should skip Vault env vars when Vault is not configured",
 			func(component apiv2alpha1.AstarteComponent) {
-				cr13 := cr.DeepCopy()
-				cr13.Spec.Version = AstarteVersion
+				crNoVault := cr.DeepCopy()
+				crNoVault.Spec.Vault = nil
 				apiSpec := apiv2alpha1.AstarteGenericAPIComponentSpec{}
 
-				envs := getAstarteGenericAPIEnvVars(cr13.Name+"-"+component.DashedString(), cr13, apiSpec, component)
+				envs := getAstarteGenericAPIEnvVars(crNoVault.Name+"-"+component.DashedString(), crNoVault, apiSpec, component)
 				for _, envName := range vaultEnvNames {
 					Expect(hasEnvVar(envs, envName)).To(BeFalse())
 				}

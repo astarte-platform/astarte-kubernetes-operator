@@ -40,7 +40,6 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 	const (
 		CustomAstarteName      = "test-astarte-backend"
 		CustomAstarteNamespace = "astarte-generic-backend-test"
-		AstarteVersion         = "1.3.0"
 	)
 
 	var cr *apiv2alpha1.Astarte
@@ -334,7 +333,7 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 			return false
 		}
 
-		DescribeTable("should inject Vault env vars for DataUpdaterPlant and omit them for TriggerEngine on Astarte >= 1.4",
+		DescribeTable("should inject Vault env vars for DataUpdaterPlant and omit them for TriggerEngine when Vault is configured",
 			func(component apiv2alpha1.AstarteComponent, expectVault bool) {
 				backend := apiv2alpha1.AstarteGenericClusteredResource{
 					Deploy:   pointy.Bool(true),
@@ -376,12 +375,12 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 			}
 		})
 
-		It("should skip Vault env vars for DataUpdaterPlant when Astarte version is < 1.4", func() {
-			cr13 := cr.DeepCopy()
-			cr13.Spec.Version = AstarteVersion
+		It("should skip Vault env vars for DataUpdaterPlant when Vault is not configured", func() {
+			crNoVault := cr.DeepCopy()
+			crNoVault.Spec.Vault = nil
 			backend := apiv2alpha1.AstarteGenericClusteredResource{}
 
-			envs := getAstarteGenericBackendEnvVars(cr13.Name+"-data-updater-plant", 0, 1, cr13, backend, apiv2alpha1.DataUpdaterPlant)
+			envs := getAstarteGenericBackendEnvVars(crNoVault.Name+"-data-updater-plant", 0, 1, crNoVault, backend, apiv2alpha1.DataUpdaterPlant)
 			for _, envName := range vaultEnvNames {
 				Expect(hasEnvVar(envs, envName)).To(BeFalse())
 			}
