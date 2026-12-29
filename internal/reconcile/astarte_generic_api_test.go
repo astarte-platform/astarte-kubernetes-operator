@@ -526,4 +526,65 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 			Expect(hasInstanceID).To(BeTrue())
 		})
 	})
+
+	Describe("Test Vault environment variables injection", func() {
+		vaultEnvNames := []string{
+			"ASTARTE_VAULT_HOST",
+			"ASTARTE_VAULT_PORT",
+			"ASTARTE_VAULT_AUTHENTICATION_MECHANISM",
+			"ASTARTE_VAULT_TOKEN",
+			"ASTARTE_VAULT_SSL_ENABLED",
+		}
+
+		hasEnvVar := func(envs []v1.EnvVar, name string) bool {
+			for _, env := range envs {
+				if env.Name == name {
+					return true
+				}
+			}
+			return false
+		}
+
+		DescribeTable("should inject Vault env vars for AppEngineAPI, Housekeeping and Pairing when Vault is configured",
+			func(component apiv2alpha1.AstarteComponent, expectVault bool) {
+				apiSpec := apiv2alpha1.AstarteGenericAPIComponentSpec{
+					AstarteGenericClusteredResource: apiv2alpha1.AstarteGenericClusteredResource{
+						Deploy: pointy.Bool(true),
+					},
+				}
+
+				Expect(EnsureAstarteGenericAPIComponent(cr, apiSpec, component, k8sClient, scheme.Scheme)).To(Succeed())
+
+				deploymentName := cr.Name + "-" + component.DashedString()
+				dep := &appsv1.Deployment{}
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, dep)).To(Succeed())
+
+				envs := dep.Spec.Template.Spec.Containers[0].Env
+				for _, envName := range vaultEnvNames {
+					Expect(hasEnvVar(envs, envName)).To(Equal(expectVault))
+				}
+			},
+			Entry("AppEngineAPI", apiv2alpha1.AppEngineAPI, true),
+			Entry("Housekeeping", apiv2alpha1.Housekeeping, true),
+			Entry("Pairing", apiv2alpha1.Pairing, true),
+			Entry("RealmManagement", apiv2alpha1.RealmManagement, false),
+			Entry("Flow", apiv2alpha1.FlowComponent, false),
+		)
+
+		DescribeTable("should skip Vault env vars when Vault is not configured",
+			func(component apiv2alpha1.AstarteComponent) {
+				crNoVault := cr.DeepCopy()
+				crNoVault.Spec.Vault = nil
+				apiSpec := apiv2alpha1.AstarteGenericAPIComponentSpec{}
+
+				envs := getAstarteGenericAPIEnvVars(crNoVault.Name+"-"+component.DashedString(), crNoVault, apiSpec, component)
+				for _, envName := range vaultEnvNames {
+					Expect(hasEnvVar(envs, envName)).To(BeFalse())
+				}
+			},
+			Entry("AppEngineAPI", apiv2alpha1.AppEngineAPI),
+			Entry("Housekeeping", apiv2alpha1.Housekeeping),
+			Entry("Pairing", apiv2alpha1.Pairing),
+		)
+	})
 })
