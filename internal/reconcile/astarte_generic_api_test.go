@@ -299,6 +299,36 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 			Expect(dep.Spec.Template.Spec.ServiceAccountName).To(Equal(deploymentName))
 		})
 
+		It("should create ServiceAccount for Housekeeping", func() {
+			component := apiv2alpha1.Housekeeping
+			cr.Spec.Components.Housekeeping.Deploy = pointy.Bool(true)
+			Expect(k8sClient.Update(ctx, cr)).To(Succeed())
+			Eventually(func() error {
+				return k8sClient.Get(ctx, types.NamespacedName{Name: CustomAstarteName, Namespace: CustomAstarteNamespace}, cr)
+			}, Timeout, Interval).Should(Succeed())
+
+			Expect(EnsureAstarteGenericAPIComponent(cr, cr.Spec.Components.Housekeeping, component, k8sClient, scheme.Scheme)).To(Succeed())
+
+			deploymentName := cr.Name + "-" + component.DashedString()
+
+			// ServiceAccount should exist
+			sa := &v1.ServiceAccount{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, sa)).To(Succeed())
+
+			// Role should exist
+			role := &rbacv1.Role{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, role)).To(Succeed())
+
+			// RoleBinding should exist
+			roleBinding := &rbacv1.RoleBinding{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, roleBinding)).To(Succeed())
+
+			// Deployment should reference the ServiceAccount
+			dep := &appsv1.Deployment{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, dep)).To(Succeed())
+			Expect(dep.Spec.Template.Spec.ServiceAccountName).To(Equal(deploymentName))
+		})
+
 		It("should create ServiceAccount for RealmManagement", func() {
 			component := apiv2alpha1.RealmManagement
 			cr.Spec.Components.RealmManagement.Deploy = pointy.Bool(true)
@@ -446,6 +476,11 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 			// Check for Housekeeping-specific environment variables
 			hasRealmDeletionEnv := false
 			hasJWTPublicKeyPath := false
+			hasAppEngineSelector := false
+			hasDUPSelector := false
+			hasPairingSelector := false
+			hasRealmManagementSelector := false
+			hasSharedCookie := false
 			for _, env := range container.Env {
 				if env.Name == "HOUSEKEEPING_ENABLE_REALM_DELETION" && env.Value == "true" {
 					hasRealmDeletionEnv = true
@@ -453,9 +488,70 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 				if env.Name == "HOUSEKEEPING_API_JWT_PUBLIC_KEY_PATH" && env.Value == "/jwtpubkey/public-key" {
 					hasJWTPublicKeyPath = true
 				}
+				if env.Name == appEngineAPIClusteringSelectorEnv && env.Value == "app="+cr.Name+"-appengine-api" {
+					hasAppEngineSelector = true
+				}
+				if env.Name == dataUpdaterPlantClusteringSelectorEnv && env.Value == "app="+cr.Name+"-data-updater-plant" {
+					hasDUPSelector = true
+				}
+				if env.Name == pairingClusteringSelectorEnv && env.Value == "app="+cr.Name+"-pairing" {
+					hasPairingSelector = true
+				}
+				if env.Name == realmManagementClusteringSelectorEnv && env.Value == "app="+cr.Name+"-realm-management" {
+					hasRealmManagementSelector = true
+				}
+				if env.Name == "RELEASE_COOKIE" && env.ValueFrom != nil && env.ValueFrom.SecretKeyRef != nil &&
+					env.ValueFrom.SecretKeyRef.Name == getErlangClusteringCookieSecretName(cr) {
+					hasSharedCookie = true
+				}
 			}
 			Expect(hasRealmDeletionEnv).To(BeTrue())
 			Expect(hasJWTPublicKeyPath).To(BeTrue())
+			Expect(hasAppEngineSelector).To(BeTrue())
+			Expect(hasDUPSelector).To(BeTrue())
+			Expect(hasPairingSelector).To(BeTrue())
+			Expect(hasRealmManagementSelector).To(BeTrue())
+			Expect(hasSharedCookie).To(BeTrue())
+		})
+
+		It("should add proper environment variables for RealmManagement", func() {
+			component := apiv2alpha1.RealmManagement
+			cr.Spec.Components.RealmManagement.Deploy = pointy.Bool(true)
+			Expect(k8sClient.Update(ctx, cr)).To(Succeed())
+			Eventually(func() error {
+				return k8sClient.Get(ctx, types.NamespacedName{Name: CustomAstarteName, Namespace: CustomAstarteNamespace}, cr)
+			}, Timeout, Interval).Should(Succeed())
+
+			Expect(EnsureAstarteGenericAPIComponent(cr, cr.Spec.Components.RealmManagement, component, k8sClient, scheme.Scheme)).To(Succeed())
+
+			deploymentName := cr.Name + "-" + component.DashedString()
+			dep := &appsv1.Deployment{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, dep)).To(Succeed())
+
+			container := dep.Spec.Template.Spec.Containers[0]
+
+			hasAppEngineSelector := false
+			hasDUPSelector := false
+			hasPairingSelector := false
+			hasRealmManagementSelector := false
+			for _, env := range container.Env {
+				if env.Name == appEngineAPIClusteringSelectorEnv && env.Value == "app="+cr.Name+"-appengine-api" {
+					hasAppEngineSelector = true
+				}
+				if env.Name == dataUpdaterPlantClusteringSelectorEnv && env.Value == "app="+cr.Name+"-data-updater-plant" {
+					hasDUPSelector = true
+				}
+				if env.Name == pairingClusteringSelectorEnv && env.Value == "app="+cr.Name+"-pairing" {
+					hasPairingSelector = true
+				}
+				if env.Name == realmManagementClusteringSelectorEnv && env.Value == "app="+cr.Name+"-realm-management" {
+					hasRealmManagementSelector = true
+				}
+			}
+			Expect(hasAppEngineSelector).To(BeTrue())
+			Expect(hasDUPSelector).To(BeTrue())
+			Expect(hasPairingSelector).To(BeTrue())
+			Expect(hasRealmManagementSelector).To(BeTrue())
 		})
 
 		It("should add proper environment variables for Pairing", func() {
@@ -485,7 +581,7 @@ var _ = Describe("Astarte Generic API reconcile tests", Ordered, Serial, func() 
 				if env.Name == "PAIRING_BROKER_URL" {
 					hasBrokerURL = true
 				}
-				if env.Name == "REALM_MANAGEMENT_CLUSTERING_KUBERNETES_SELECTOR" {
+				if env.Name == realmManagementClusteringSelectorEnv {
 					hasRealmManagementSelector = true
 				}
 			}

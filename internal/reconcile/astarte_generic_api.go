@@ -38,6 +38,13 @@ import (
 	"github.com/astarte-platform/astarte-kubernetes-operator/internal/misc"
 )
 
+const (
+	appEngineAPIClusteringSelectorEnv     = "APPENGINE_API_CLUSTERING_KUBERNETES_SELECTOR"
+	dataUpdaterPlantClusteringSelectorEnv = "DATA_UPDATER_PLANT_CLUSTERING_KUBERNETES_SELECTOR"
+	pairingClusteringSelectorEnv          = "PAIRING_CLUSTERING_KUBERNETES_SELECTOR"
+	realmManagementClusteringSelectorEnv  = "REALM_MANAGEMENT_CLUSTERING_KUBERNETES_SELECTOR"
+)
+
 // EnsureAstarteGenericAPI reconciles any component compatible with AstarteGenericAPISpec with a custom Probe
 func EnsureAstarteGenericAPIComponent(cr *apiv2alpha1.Astarte, api apiv2alpha1.AstarteGenericAPIComponentSpec, component apiv2alpha1.AstarteComponent,
 	c client.Client, scheme *runtime.Scheme) error {
@@ -76,7 +83,7 @@ func EnsureAstarteGenericAPIComponent(cr *apiv2alpha1.Astarte, api apiv2alpha1.A
 		}
 	}
 
-	if component == apiv2alpha1.AppEngineAPI || component == apiv2alpha1.RealmManagement || component == apiv2alpha1.Pairing {
+	if component == apiv2alpha1.AppEngineAPI || component == apiv2alpha1.Housekeeping || component == apiv2alpha1.RealmManagement || component == apiv2alpha1.Pairing {
 		if err := reconcileStandardRBACForClusteringForApp(deploymentName, GetAstarteClusteredServicePolicyRules(), cr, c, scheme); err != nil {
 			return err
 		}
@@ -171,7 +178,7 @@ func getAstarteGenericAPIPodSpec(deploymentName string, cr *apiv2alpha1.Astarte,
 		Volumes: getAstarteGenericAPIComponentVolumes(cr, component),
 	}
 
-	if component == apiv2alpha1.AppEngineAPI || component == apiv2alpha1.RealmManagement || component == apiv2alpha1.Pairing {
+	if component == apiv2alpha1.AppEngineAPI || component == apiv2alpha1.Housekeeping || component == apiv2alpha1.RealmManagement || component == apiv2alpha1.Pairing {
 		serviceAccountName := deploymentName
 		ps.ServiceAccountName = serviceAccountName
 	}
@@ -285,17 +292,22 @@ func getAstarteRealmManagementEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	ret = appendAstarteEventsProducerEnvVars(ret, cr)
 
 	ret = append(ret, v1.EnvVar{
-		Name:  "DATA_UPDATER_PLANT_CLUSTERING_KUBERNETES_SELECTOR",
+		Name:  appEngineAPIClusteringSelectorEnv,
+		Value: fmt.Sprint("app=", cr.Name, "-appengine-api"),
+	})
+
+	ret = append(ret, v1.EnvVar{
+		Name:  dataUpdaterPlantClusteringSelectorEnv,
 		Value: fmt.Sprint("app=", cr.Name, "-data-updater-plant"),
 	})
 
 	ret = append(ret, v1.EnvVar{
-		Name:  "REALM_MANAGEMENT_CLUSTERING_KUBERNETES_SELECTOR",
+		Name:  realmManagementClusteringSelectorEnv,
 		Value: fmt.Sprint("app=", cr.Name, "-realm-management"),
 	})
 
 	ret = append(ret, v1.EnvVar{
-		Name:  "PAIRING_CLUSTERING_KUBERNETES_SELECTOR",
+		Name:  pairingClusteringSelectorEnv,
 		Value: fmt.Sprint("app=", cr.Name, "-pairing"),
 	})
 
@@ -322,7 +334,7 @@ func getAstarteAppEngineAPIEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 
 	ret = append(ret,
 		v1.EnvVar{
-			Name:  "DATA_UPDATER_PLANT_CLUSTERING_KUBERNETES_SELECTOR",
+			Name:  dataUpdaterPlantClusteringSelectorEnv,
 			Value: fmt.Sprint("app=", cr.Name, "-data-updater-plant"),
 		})
 
@@ -385,6 +397,24 @@ func getAstarteHousekeepingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 			})
 	}
 
+	ret = append(ret,
+		v1.EnvVar{
+			Name:  appEngineAPIClusteringSelectorEnv,
+			Value: fmt.Sprint("app=", cr.Name, "-appengine-api"),
+		},
+		v1.EnvVar{
+			Name:  dataUpdaterPlantClusteringSelectorEnv,
+			Value: fmt.Sprint("app=", cr.Name, "-data-updater-plant"),
+		},
+		v1.EnvVar{
+			Name:  pairingClusteringSelectorEnv,
+			Value: fmt.Sprint("app=", cr.Name, "-pairing"),
+		},
+		v1.EnvVar{
+			Name:  realmManagementClusteringSelectorEnv,
+			Value: fmt.Sprint("app=", cr.Name, "-realm-management"),
+		})
+
 	ret = appendAstarteVaultEnvVars(ret, cr)
 
 	return ret
@@ -394,7 +424,7 @@ func getAstartePairingEnvVars(cr *apiv2alpha1.Astarte) []v1.EnvVar {
 	ret := []v1.EnvVar{}
 
 	ret = append(ret, v1.EnvVar{
-		Name:  "REALM_MANAGEMENT_CLUSTERING_KUBERNETES_SELECTOR",
+		Name:  realmManagementClusteringSelectorEnv,
 		Value: fmt.Sprint("app=", cr.Name, "-realm-management"),
 	})
 
