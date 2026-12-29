@@ -262,6 +262,13 @@ func getVerneMQEnvVars(statefulSetName string, cr *apiv2alpha1.Astarte) []v1.Env
 			Name:  "CFSSL_URL",
 			Value: getCFSSLURL(cr),
 		})
+
+		if cr.Spec.CFSSL.CABundleSecret.Name != "" {
+			envVars = append(envVars, v1.EnvVar{
+				Name:  "VERNEMQ_CA_BUNDLE_FILE",
+				Value: "/devices-ca-bundle/ca.crt",
+			})
+		}
 	}
 
 	persistentClientExpiration := cr.Spec.VerneMQ.PersistentClientExpiration
@@ -417,6 +424,16 @@ func getVerneMQVolumes(cr *apiv2alpha1.Astarte) []v1.Volume {
 				},
 			},
 		})
+
+		if cr.Spec.CFSSL.CABundleSecret.Name != "" {
+			theVolumes = append(theVolumes, v1.Volume{
+				Name: "devices-ca-bundle",
+				VolumeSource: v1.VolumeSource{Secret: &v1.SecretVolumeSource{
+					SecretName: cr.Spec.CFSSL.CABundleSecret.Name,
+					Items:      []v1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
+				}},
+			})
+		}
 	}
 
 	return theVolumes
@@ -440,6 +457,14 @@ func getVerneMQVolumeMounts(dataVolumeName string, cr *apiv2alpha1.Astarte) []v1
 			MountPath: "/etc/ssl/vernemq-certs",
 			ReadOnly:  true,
 		})
+
+		if cr.Spec.CFSSL.CABundleSecret.Name != "" {
+			theVolumeMounts = append(theVolumeMounts, v1.VolumeMount{
+				Name:      "devices-ca-bundle",
+				MountPath: "/devices-ca-bundle",
+				ReadOnly:  true,
+			})
+		}
 	}
 	return theVolumeMounts
 }

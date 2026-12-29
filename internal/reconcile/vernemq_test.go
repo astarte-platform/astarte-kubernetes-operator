@@ -27,6 +27,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	appsv1 "k8s.io/api/apps/v1"
+	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -116,6 +117,33 @@ var _ = Describe("VerneMQ testing", Ordered, Serial, func() {
 				err := k8sClient.Get(ctx, types.NamespacedName{Name: statefulSetName, Namespace: cr.Namespace}, &appsv1.StatefulSet{})
 				return apierrors.IsNotFound(err)
 			}, Timeout, Interval).Should(BeTrue())
+		})
+
+		It("should mount the devices CA bundle only when it is set", func() {
+			cr.Spec.VerneMQ.SSLListener = pointy.Bool(true)
+			cr.Spec.VerneMQ.SSLListenerCertSecretName = "broker-cert"
+
+			podSpec := getVerneMQPodSpec("vernemq", "data", cr)
+			Expect(podSpec.Containers[0].Env).ToNot(ContainElement(HaveField("Name", "VERNEMQ_CA_BUNDLE_FILE")))
+			Expect(podSpec.Volumes).ToNot(ContainElement(HaveField("Name", "devices-ca-bundle")))
+
+			cr.Spec.CFSSL.CABundleSecret.Name = "my-ca-bundle"
+
+			podSpec = getVerneMQPodSpec("vernemq", "data", cr)
+			Expect(podSpec.Containers[0].Env).To(ContainElement(v1.EnvVar{
+				Name:  "VERNEMQ_CA_BUNDLE_FILE",
+				Value: "/devices-ca-bundle/ca.crt",
+			}))
+			// With a subPath, changes would never reach the Pod
+			Expect(podSpec.Containers[0].VolumeMounts).To(ContainElement(v1.VolumeMount{
+				Name:      "devices-ca-bundle",
+				MountPath: "/devices-ca-bundle",
+				ReadOnly:  true,
+			}))
+			Expect(podSpec.Volumes).To(ContainElement(And(
+				HaveField("Name", "devices-ca-bundle"),
+				HaveField("VolumeSource.Secret.SecretName", "my-ca-bundle"),
+			)))
 		})
 	})
 })

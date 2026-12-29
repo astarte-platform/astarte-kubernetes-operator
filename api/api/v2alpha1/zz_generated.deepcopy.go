@@ -235,6 +235,7 @@ func (in *AstarteCFSSLSpec) DeepCopyInto(out *AstarteCFSSLSpec) {
 		**out = **in
 	}
 	out.CASecret = in.CASecret
+	out.CABundleSecret = in.CABundleSecret
 	if in.DBConfig != nil {
 		in, out := &in.DBConfig, &out.DBConfig
 		*out = new(AstarteCFSSLDBConfigSpec)
