@@ -147,6 +147,13 @@ spec:
                 type: object
               cfssl:
                 properties:
+                  caBundleSecret:
+                    properties:
+                      name:
+                        default: ""
+                        type: string
+                    type: object
+                    x-kubernetes-map-type: atomic
                   caExpiry:
                     type: string
                   caRootConfig:
