@@ -25,8 +25,6 @@ import (
 type Feature string
 
 const (
-	// Vault represents the HashiCorp Vault support
-	Vault Feature = "Vault"
 	// OptionalFDO represents that FDO can be optionally disabled. FDO is a feature
 	// available since Astarte 1.3 as an opt-in, and becomes mandatory from 1.4 onwards.
 	// Versions that support OptionalFDO (i.e. < 1.4.0) allow disabling FDO.
@@ -52,8 +50,6 @@ func NewChecker(versionStr string) (*Checker, error) {
 
 func init() {
 	matrix = map[Feature]*semver.Constraints{
-		// Vault is supported strictly in 1.4.0 and above (including prereleases)
-		Vault: mustParseConstraint(">= 1.4.0-0"),
 		// FDO is optional (can be disabled) only for versions < 1.4.0 (excluding prereleases)
 		OptionalFDO: mustParseConstraint("< 1.4.0-0"),
 	}

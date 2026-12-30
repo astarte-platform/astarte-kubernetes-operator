@@ -318,13 +318,13 @@ func validateFDOConfiguration(r *apiv2alpha1.Astarte) *field.Error {
 }
 
 func validateVaultConfiguration(r *apiv2alpha1.Astarte) *field.Error {
-	astarteVersionCheck, err := version.NewChecker(r.Spec.Version)
-	if err != nil {
+	err := version.CheckConstraintAgainstAstarteVersion(">= 1.4.0-0", r.Spec.Version)
+	if err != nil && !errors.Is(err, version.ErrConstraintNotSatisfied) {
 		fldPath := field.NewPath("spec").Child("version")
 		return field.Invalid(fldPath, r.Spec.Version, "must be a valid semantic version")
 	}
 
-	supportsVault := astarteVersionCheck.Supports(version.Vault)
+	supportsVault := err == nil
 
 	if r.Spec.Vault == nil && supportsVault {
 		fldPath := field.NewPath("spec").Child("vault")

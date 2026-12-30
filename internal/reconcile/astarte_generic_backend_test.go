@@ -314,4 +314,76 @@ var _ = Describe("Astarte Generic Backend testing", Ordered, Serial, func() {
 			Expect(err).To(HaveOccurred())
 		})
 	})
+
+	Describe("Test Vault environment variables injection for backends", func() {
+		vaultEnvNames := []string{
+			"ASTARTE_VAULT_HOST",
+			"ASTARTE_VAULT_PORT",
+			"ASTARTE_VAULT_AUTHENTICATION_MECHANISM",
+			"ASTARTE_VAULT_TOKEN",
+			"ASTARTE_VAULT_SSL_ENABLED",
+		}
+
+		hasEnvVar := func(envs []v1.EnvVar, name string) bool {
+			for _, env := range envs {
+				if env.Name == name {
+					return true
+				}
+			}
+			return false
+		}
+
+		DescribeTable("should inject Vault env vars for DataUpdaterPlant and omit them for TriggerEngine when Vault is configured",
+			func(component apiv2alpha1.AstarteComponent, expectVault bool) {
+				backend := apiv2alpha1.AstarteGenericClusteredResource{
+					Deploy:   pointy.Bool(true),
+					Replicas: pointy.Int32(1),
+				}
+
+				Expect(EnsureAstarteGenericBackend(cr, backend, component, k8sClient, scheme.Scheme)).To(Succeed())
+
+				deploymentName := cr.Name + "-" + component.DashedString()
+				dep := &appsv1.Deployment{}
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: deploymentName, Namespace: cr.Namespace}, dep)).To(Succeed())
+
+				envs := dep.Spec.Template.Spec.Containers[0].Env
+				for _, envName := range vaultEnvNames {
+					Expect(hasEnvVar(envs, envName)).To(Equal(expectVault))
+				}
+			},
+			Entry("DataUpdaterPlant", apiv2alpha1.DataUpdaterPlant, true),
+			Entry("TriggerEngine", apiv2alpha1.TriggerEngine, false),
+		)
+
+		It("should inject Vault env vars across all indexed DataUpdaterPlant deployments when replicas > 1", func() {
+			dupSpec := apiv2alpha1.AstarteDataUpdaterPlantSpec{
+				AstarteGenericClusteredResource: apiv2alpha1.AstarteGenericClusteredResource{
+					Deploy:   pointy.Bool(true),
+					Replicas: pointy.Int32(2),
+				},
+			}
+
+			Expect(EnsureAstarteDataUpdaterPlant(cr, dupSpec, k8sClient, scheme.Scheme)).To(Succeed())
+
+			for _, suffix := range []string{"-data-updater-plant", "-data-updater-plant-1"} {
+				dep := &appsv1.Deployment{}
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: cr.Name + suffix, Namespace: cr.Namespace}, dep)).To(Succeed())
+				envs := dep.Spec.Template.Spec.Containers[0].Env
+				for _, envName := range vaultEnvNames {
+					Expect(hasEnvVar(envs, envName)).To(BeTrue())
+				}
+			}
+		})
+
+		It("should skip Vault env vars for DataUpdaterPlant when Vault is not configured", func() {
+			crNoVault := cr.DeepCopy()
+			crNoVault.Spec.Vault = nil
+			backend := apiv2alpha1.AstarteGenericClusteredResource{}
+
+			envs := getAstarteGenericBackendEnvVars(crNoVault.Name+"-data-updater-plant", 0, 1, crNoVault, backend, apiv2alpha1.DataUpdaterPlant)
+			for _, envName := range vaultEnvNames {
+				Expect(hasEnvVar(envs, envName)).To(BeFalse())
+			}
+		})
+	})
 })
